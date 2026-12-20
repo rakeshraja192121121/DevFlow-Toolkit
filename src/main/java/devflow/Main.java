@@ -29,8 +29,21 @@ public class Main implements Callable<Integer> {
         for (Check c: checks) b.append("- [").append(c.passed()?"x":" ").append("] ").append(c.name()).append('\n');
         return b.append("\nPresence checks only; this is not a code quality assessment.\n").toString();
     }
+    @Option(names="--min-score", description="Minimum convention score in percent (0-100)") Integer minScore;
+    public static boolean meetsThreshold(java.util.List<Check> checks, int minimum) {
+        if (minimum < 0 || minimum > 100) throw new IllegalArgumentException("Minimum score must be 0-100");
+        long passed = checks.stream().filter(Check::passed).count();
+        return !checks.isEmpty() && passed * 100 >= (long) minimum * checks.size();
+    }
     public Integer call() {
-        try { Files.writeString(output, report(inspect(directory)), StandardOpenOption.CREATE_NEW); System.out.println("Report written: " + output); return 0; }
+        try {
+            if (minScore != null && (minScore < 0 || minScore > 100)) { System.err.println("Minimum score must be 0-100"); return 2; }
+            var checks = inspect(directory);
+            Files.writeString(output, report(checks), StandardOpenOption.CREATE_NEW);
+            System.out.println("Report written: " + output);
+            if (minScore != null && !meetsThreshold(checks, minScore)) { System.err.println("Convention score below threshold"); return 1; }
+            return 0;
+        }
         catch (IOException e) { System.err.println(e.getMessage()); return 1; }
     }
     public static void main(String[] args) { System.exit(new CommandLine(new Main()).execute(args)); }
